@@ -340,3 +340,248 @@ export function stripAnsi(str: string): string;
 export function sanitizeInput(input: string, options?: SanitizeInputOptions): string;
 export function maskSecret(str: string, visible?: number): string;
 export function normalizeWhitespace(str: string): string;
+
+// ─── NEW: Database ────────────────────────────────────────────────────────────
+
+export interface JSONStoreOptions {
+  flushDelay?: number;
+  pretty?: boolean;
+}
+
+export class JSONStore {
+  constructor(filePath: string, options?: JSONStoreOptions);
+  get<T = any>(key: string, defaultValue?: T): T;
+  set(key: string, value: any): void;
+  has(key: string): boolean;
+  delete(key: string): boolean;
+  all(): Record<string, any>;
+  update<T = any>(key: string, fn: (current: T | undefined) => T): T;
+  flush(): void;
+}
+
+export function createStore(filePath: string, options?: JSONStoreOptions): JSONStore;
+
+export interface NamespacedStore {
+  get<T = any>(key: string, defaultValue?: T): T;
+  set(key: string, value: any): void;
+  has(key: string): boolean;
+  delete(key: string): boolean;
+  update<T = any>(key: string, fn: (current: T | undefined) => T): T;
+  all(): Record<string, any>;
+}
+
+export function namespace(
+  store: { get: Function; set: Function; has: Function; delete: Function; all: Function; update?: Function },
+  prefix: string
+): NamespacedStore;
+
+// ─── NEW: Economy ─────────────────────────────────────────────────────────────
+
+export interface EconomyStore {
+  get(key: string, defaultValue?: any): any;
+  set(key: string, value: any): void;
+  all?(): Record<string, any>;
+}
+
+export interface EconomyOptions {
+  startingBalance?: number;
+  dailyAmount?: number;
+  weeklyAmount?: number;
+}
+
+export interface EconomyActionResult {
+  success: boolean;
+  balance: number;
+  error: string | null;
+}
+
+export interface EconomyTransferResult {
+  success: boolean;
+  fromBalance: number;
+  toBalance: number;
+  error: string | null;
+}
+
+export interface EconomyClaimResult {
+  success: boolean;
+  amount: number;
+  balance: number;
+  nextClaimAt: number | null;
+  error: string | null;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  balance: number;
+}
+
+export class EconomyManager {
+  constructor(store: EconomyStore, options: Required<EconomyOptions>);
+  getBalance(userId: string, guildId?: string): number;
+  setBalance(userId: string, amount: number, guildId?: string): number;
+  addBalance(userId: string, amount: number, guildId?: string): number;
+  canAfford(userId: string, amount: number, guildId?: string): boolean;
+  withdraw(userId: string, amount: number, guildId?: string): EconomyActionResult;
+  deposit(userId: string, amount: number, guildId?: string): EconomyActionResult;
+  transfer(fromUserId: string, toUserId: string, amount: number, guildId?: string): EconomyTransferResult;
+  claimDaily(userId: string, guildId?: string, amount?: number): EconomyClaimResult;
+  claimWeekly(userId: string, guildId?: string, amount?: number): EconomyClaimResult;
+  leaderboard(guildId: string, limit?: number): LeaderboardEntry[];
+}
+
+export function createEconomy(store: EconomyStore, options?: EconomyOptions): EconomyManager;
+
+// ─── NEW: Anti-spam ───────────────────────────────────────────────────────────
+
+export interface FrequencyTrackerOptions {
+  windowMs?: number;
+  maxMessages?: number;
+}
+
+export interface FrequencyHitResult {
+  spamming: boolean;
+  count: number;
+  limit: number;
+}
+
+export class FrequencyTracker {
+  constructor(options?: FrequencyTrackerOptions);
+  hit(key: string): FrequencyHitResult;
+  reset(key: string): void;
+}
+
+export interface DuplicateTrackerOptions {
+  windowMs?: number;
+  threshold?: number;
+}
+
+export interface DuplicateHitResult {
+  duplicate: boolean;
+  count: number;
+  threshold: number;
+}
+
+export class DuplicateTracker {
+  constructor(options?: DuplicateTrackerOptions);
+  hit(key: string, content: string): DuplicateHitResult;
+  reset(key: string): void;
+}
+
+export interface MentionSpamOptions {
+  maxMentions?: number;
+  blockEveryone?: boolean;
+}
+
+export interface MentionSpamResult {
+  flagged: boolean;
+  reason: string | null;
+  mentionCount: number;
+}
+
+export function checkMentionSpam(message: any, options?: MentionSpamOptions): MentionSpamResult;
+
+export interface CapsSpamOptions {
+  minLength?: number;
+  threshold?: number;
+}
+
+export interface CapsSpamResult {
+  flagged: boolean;
+  ratio: number;
+}
+
+export function checkCapsSpam(content: string, options?: CapsSpamOptions): CapsSpamResult;
+
+export interface LinkSpamOptions {
+  maxLinks?: number;
+}
+
+export interface LinkSpamResult {
+  flagged: boolean;
+  linkCount: number;
+}
+
+export function checkLinkSpam(content: string, options?: LinkSpamOptions): LinkSpamResult;
+
+// ─── NEW: Interactions ────────────────────────────────────────────────────────
+
+export interface SyncCommandsResult {
+  changed: boolean;
+  before: number;
+  after: number;
+}
+
+export function syncCommands(
+  commandManager: { fetch: () => Promise<any>; set: (commands: any[]) => Promise<any> },
+  commands: object[]
+): Promise<SyncCommandsResult>;
+
+export function createSubcommandRouter(
+  handlers: Record<string, (interaction: any) => any>,
+  options?: { onUnknown?: (interaction: any, subcommand: string | null) => any }
+): (interaction: any) => Promise<any>;
+
+export function safeDefer(interaction: any, options?: { ephemeral?: boolean }): Promise<boolean>;
+export function safeRespond(interaction: any, payload: object): Promise<boolean>;
+
+// ─── NEW: Guild Config ────────────────────────────────────────────────────────
+
+export interface GuildConfigStore {
+  get(key: string, defaultValue?: any): any;
+  set(key: string, value: any): void;
+}
+
+export interface GuildConfigOptions {
+  validate?: (key: string, value: any, defaults: Record<string, any>) => boolean;
+}
+
+export interface GuildConfigSetResult {
+  success: boolean;
+  error: string | null;
+}
+
+export interface GuildConfigSetManyResult {
+  success: boolean;
+  error: string | null;
+  applied: string[];
+}
+
+export class GuildConfigManager {
+  constructor(store: GuildConfigStore, defaults: Record<string, any>, options?: GuildConfigOptions);
+  getAll(guildId: string): Record<string, any>;
+  get(guildId: string, settingKey: string): any;
+  set(guildId: string, settingKey: string, value: any): GuildConfigSetResult;
+  setMany(guildId: string, updates: Record<string, any>): GuildConfigSetManyResult;
+  reset(guildId: string, settingKey: string): void;
+  resetAll(guildId: string): void;
+}
+
+export function createGuildConfig(
+  store: GuildConfigStore,
+  defaults: Record<string, any>,
+  options?: GuildConfigOptions
+): GuildConfigManager;
+
+// ─── NEW: Webhooks ────────────────────────────────────────────────────────────
+
+export interface WebhookCacheOptions {
+  name?: string;
+  avatarUrl?: string;
+}
+
+export class WebhookCache {
+  constructor(options?: WebhookCacheOptions);
+  getOrCreate(channel: TextChannel): Promise<any | null>;
+  invalidate(channelId: string): void;
+}
+
+export interface SendWebhookResult {
+  success: boolean;
+  error: string | null;
+}
+
+export function safeSendWebhook(
+  webhookCache: WebhookCache,
+  channel: TextChannel,
+  payload: object
+): Promise<SendWebhookResult>;

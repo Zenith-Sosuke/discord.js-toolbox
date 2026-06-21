@@ -3,6 +3,25 @@
 All notable changes to `discord.js-toolbox` are documented here.
 
 ---
+
+## v1.3.0
+
+### New Modules
+
+- **Database** — `JSONStore` adapter: atomic file writes, debounced flush, `get`/`set`/`has`/`delete`/`update`/`all`. `createStore()` wraps it with flush-on-exit handlers (SIGINT/SIGTERM/exit) so buffered writes aren't lost on shutdown. `namespace()` prefixes keys so multiple features can share one store without colliding.
+
+- **Economy** — `createEconomy(store, options)` returns an `EconomyManager` for per-guild balances: `getBalance`, `setBalance`, `addBalance`, `canAfford`, `withdraw`, `deposit` (all clamp at 0, never go negative), `transfer` (atomic from the caller's perspective, rejects self-transfers and insufficient funds), `claimDaily`/`claimWeekly` (cooldown-gated payouts), and `leaderboard(guildId, limit)`. Works against any store exposing `get`/`set`, not just `JSONStore`.
+
+- **Anti-spam** — `FrequencyTracker` flags users exceeding a messages-per-window threshold. `DuplicateTracker` flags repeated identical messages sent in quick succession. `checkMentionSpam(message, options)`, `checkCapsSpam(content, options)`, and `checkLinkSpam(content, options)` are stateless one-off checks for mention spam, shouting, and link/invite spam.
+
+- **Interactions** — `syncCommands(commandManager, commands)` diffs incoming command data against what's currently registered and only calls `.set()` if something actually changed, avoiding needless re-registration on every restart. `createSubcommandRouter(handlers)` maps `interaction.options.getSubcommand()` straight to handler functions. `safeDefer()` and `safeRespond()` wrap reply/deferReply/editReply/followUp so you don't have to manually check `interaction.deferred`/`interaction.replied` everywhere.
+
+- **Guild Config** — `createGuildConfig(store, defaults, options)` returns a `GuildConfigManager` for per-guild settings: `get`, `getAll` (merged with defaults), `set`/`setMany` (with an optional `validate` hook), `reset`/`resetAll`. New settings added to your defaults later don't require a migration for existing guilds.
+
+- **Webhooks** — `WebhookCache` caches one webhook per channel and creates it (named, with an optional avatar) only if it doesn't already exist, avoiding the 15-webhooks-per-channel limit from re-creating one on every restart. `safeSendWebhook(cache, channel, payload)` sends through it and automatically recreates + retries once if the cached webhook was deleted (error code 10015).
+
+---
+
 ## v1.2.0
 ### Moderation
 - Added `safeRoleAdd(member, role, reason)` — safely adds a role with error handling.

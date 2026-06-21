@@ -48,4 +48,22 @@ module.exports = {
 
   // Button menu
   ...require('./buttonMenu'),
+
+  // Database adapters (JSON store, namespacing)
+  ...require('./database'),
+
+  // Economy / currency helpers
+  ...require('./economy'),
+
+  // Anti-spam detection
+  ...require('./antispam'),
+
+  // Slash command + interaction helpers
+  ...require('./interactions'),
+
+  // Per-guild settings cache
+  ...require('./guildConfig'),
+
+  // Webhook helpers
+  ...require('./webhooks'),
 };

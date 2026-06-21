@@ -43,6 +43,18 @@ const required = [
   'retry', 'sleep',
   // Sanitize
   'sanitizeInput', 'escapeMarkdown', 'maskSecret', 'normalizeWhitespace', 'stripAnsi',
+  // Database
+  'JSONStore', 'createStore', 'namespace',
+  // Economy
+  'createEconomy', 'EconomyManager',
+  // Anti-spam
+  'FrequencyTracker', 'DuplicateTracker', 'checkMentionSpam', 'checkCapsSpam', 'checkLinkSpam',
+  // Interactions
+  'syncCommands', 'createSubcommandRouter', 'safeDefer', 'safeRespond',
+  // Guild config
+  'createGuildConfig', 'GuildConfigManager',
+  // Webhooks
+  'WebhookCache', 'safeSendWebhook',
 ];
 
 let passed = 0;

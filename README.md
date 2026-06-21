@@ -11,7 +11,7 @@
 [![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)](./LICENSE)
 [![TypeScript](https://img.shields.io/badge/types-included-blue?style=flat-square)](./src/index.d.ts)
 
-**Build production-ready Discord bots faster — safe moderation, clean embeds, pagination, Components V2, logging, and more.**
+**Build production-ready Discord bots faster — safe moderation, economy, anti-spam, persistence, clean embeds, pagination, Components V2, logging, and more.**
 
 </div>
 
@@ -26,6 +26,7 @@ Most Discord bots break in the same places:
 - Pagination logic rewritten for every command.
 - No reusable cooldown or validation handling.
 - Components V2 boilerplate repeated across every command.
+- Economy, warnings, and settings stored in a `Map` that vanishes on restart.
 
 `discord.js-toolbox` solves all of that in one package, with safe defaults and zero unnecessary abstractions.
 
@@ -417,6 +418,185 @@ stripMarkdown('**bold**')           // → 'bold'
 stripAnsi('\x1b[32mGreen\x1b[0m')  // → 'Green'
 maskSecret('mfa.VkO9AbCdEf')       // → 'mfa.****'
 normalizeWhitespace('hello   world') // → 'hello world'
+```
+
+---
+
+### Database
+
+Lightweight, zero-dependency JSON file persistence. Atomic writes, debounced flush so bursts of `set()` calls don't hammer the disk, and flush-on-exit so nothing's lost on shutdown.
+
+```js
+const { createStore } = require('discord.js-toolbox');
+
+const store = createStore('./data/store.json'); // flush-on-exit wired up automatically
+
+store.set('guild:123:prefix', '?');
+store.get('guild:123:prefix');           // → '?'
+store.get('guild:123:missing', 'none');  // → 'none' (default)
+store.has('guild:123:prefix');           // → true
+store.delete('guild:123:prefix');
+
+// Atomic read-modify-write, useful for counters
+store.update('warnCount:456', (count) => (count ?? 0) + 1);
+
+store.all();      // → entire store as a plain object
+store.flush();    // force an immediate disk write
+```
+
+`namespace()` prefixes keys so multiple features can share one underlying store without colliding:
+
+```js
+const { namespace } = require('discord.js-toolbox');
+
+const economyStore = namespace(store, 'economy');
+const configStore = namespace(store, 'config');
+// economyStore and configStore never collide, even with the same key names
+```
+
+Any object implementing `get`/`set`/`has`/`delete`/`all` (e.g. your own SQLite or Mongo wrapper) can be used in place of `JSONStore` anywhere the toolbox expects a store — including `economy` and `guildConfig` below.
+
+---
+
+### Economy
+
+Per-guild balances, safe transfers, and cooldown-gated claims — built on top of any store with a `get`/`set` interface.
+
+```js
+const { createStore, createEconomy } = require('discord.js-toolbox');
+
+const store = createStore('./data/economy.json');
+const economy = createEconomy(store, {
+  startingBalance: 0,
+  dailyAmount: 100,
+  weeklyAmount: 500,
+});
+
+economy.getBalance(userId, guildId);          // → 0 (creates the account if new)
+economy.addBalance(userId, 50, guildId);       // → 50
+economy.canAfford(userId, 30, guildId);        // → true
+
+const { success, balance, error } = economy.withdraw(userId, 30, guildId);
+economy.deposit(userId, 100, guildId);
+
+const result = economy.transfer(fromUserId, toUserId, 25, guildId);
+// → { success, fromBalance, toBalance, error }
+// Never goes negative; rejects self-transfers and insufficient funds.
+
+const claim = economy.claimDaily(userId, guildId);
+// → { success, amount, balance, nextClaimAt, error }
+if (!claim.success) {
+  const remaining = claim.nextClaimAt - Date.now();
+}
+
+economy.leaderboard(guildId, 10);
+// → [{ userId, balance }, ...] sorted descending
+```
+
+---
+
+### Anti-spam
+
+In-memory heuristics that flag suspicious behaviour — pair with `moderation` to actually act on them.
+
+```js
+const { FrequencyTracker, DuplicateTracker, checkMentionSpam, checkCapsSpam, checkLinkSpam } = require('discord.js-toolbox');
+
+// Fast message spam
+const freq = new FrequencyTracker({ windowMs: 10_000, maxMessages: 5 });
+const { spamming, count, limit } = freq.hit(`${guildId}:${userId}`);
+
+// Repeated/duplicate messages
+const dup = new DuplicateTracker({ windowMs: 30_000, threshold: 3 });
+const { duplicate } = dup.hit(`${guildId}:${userId}`, message.content);
+
+// Stateless one-off checks
+checkMentionSpam(message, { maxMentions: 5, blockEveryone: true });
+// → { flagged, reason, mentionCount }
+
+checkCapsSpam(message.content, { minLength: 10, threshold: 0.7 });
+// → { flagged, ratio }
+
+checkLinkSpam(message.content, { maxLinks: 2 });
+// → { flagged, linkCount }
+```
+
+---
+
+### Interactions
+
+Slash command registration and reply-state helpers that remove boilerplate every bot ends up writing.
+
+```js
+const { syncCommands, createSubcommandRouter, safeDefer, safeRespond } = require('discord.js-toolbox');
+
+// Only calls .set() if commands actually changed — avoids needless re-registration
+const { changed, before, after } = await syncCommands(client.application.commands, commandData);
+
+// Route subcommands without a switch statement
+const route = createSubcommandRouter({
+  add: (interaction) => interaction.reply('Added!'),
+  remove: (interaction) => interaction.reply('Removed!'),
+}, {
+  onUnknown: (interaction) => interaction.reply({ embeds: [errorEmbed('Unknown subcommand.')] }),
+});
+
+module.exports = {
+  name: 'warn',
+  execute: route,
+};
+
+// Swallows "Unknown interaction" / already-acknowledged errors
+await safeDefer(interaction, { ephemeral: true });
+
+// Picks reply/editReply/followUp automatically based on interaction state
+await safeRespond(interaction, { embeds: [successEmbed('Done.')] });
+```
+
+---
+
+### Guild Config
+
+Schema-validated, per-guild settings with defaults — new settings added later don't require migrating existing guilds.
+
+```js
+const { createStore, createGuildConfig } = require('discord.js-toolbox');
+
+const store = createStore('./data/config.json');
+const config = createGuildConfig(store, {
+  prefix: '!',
+  welcomeChannelId: null,
+  modLogChannelId: null,
+}, {
+  validate: (key, value) => key !== 'prefix' || (typeof value === 'string' && value.length <= 5),
+});
+
+config.get(guildId, 'prefix');           // → '!' (default until changed)
+config.getAll(guildId);                  // → { prefix, welcomeChannelId, modLogChannelId }
+
+config.set(guildId, 'prefix', '?');      // → { success, error }
+config.setMany(guildId, { prefix: '?', modLogChannelId: '123' });
+
+config.reset(guildId, 'prefix');         // restores default for one setting
+config.resetAll(guildId);                // restores every setting to defaults
+```
+
+---
+
+### Webhooks
+
+Per-channel webhook caching so logging bots don't recreate a webhook on every restart.
+
+```js
+const { WebhookCache, safeSendWebhook } = require('discord.js-toolbox');
+
+const webhooks = new WebhookCache({ name: 'Mod Logs', avatarUrl: client.user.displayAvatarURL() });
+
+const { success, error } = await safeSendWebhook(webhooks, logChannel, {
+  content: 'User banned.',
+  username: 'Moderation',
+});
+// Automatically recreates and retries once if the cached webhook was deleted.
 ```
 
 ---

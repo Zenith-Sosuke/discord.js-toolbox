@@ -1,7 +1,7 @@
 {
   "name": "discord.js-toolbox",
-  "version": "1.2.1",
-  "description": "A utility library for Discord.js v14 bots — embeds, moderation helpers, pagination, formatters, logging, builders, and more.",
+  "version": "1.3.0",
+  "description": "A utility library for Discord.js v14 bots — embeds, moderation, economy, anti-spam, database adapters, slash command helpers, guild config, webhooks, pagination, formatters, logging, builders, and more.",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "scripts": {
@@ -24,7 +24,13 @@
     "components",
     "modals",
     "sanitize",
-    "retry"
+    "retry",
+    "economy",
+    "database",
+    "antispam",
+    "webhooks",
+    "guild-config",
+    "slash-commands"
   ],
   "author": "ZenithFKX",
   "license": "MIT",
